@@ -130,6 +130,12 @@ def render(ctx):
     if not terms:
         st.warning("No query terms remain after preprocessing. Change the phrase or sidebar settings.")
         return
+    if len(terms) < 2:
+        st.warning(
+            "A phrase query needs at least two terms. Enter two or more words; "
+            "single-word lookup belongs in the regular inverted-index search."
+        )
+        return
 
     biword_docs = search_biword(biword, terms)
     positional_matches = search_positional(positional, terms)
@@ -149,6 +155,10 @@ def render(ctx):
     st.write(
         "**Positional result:** each query term must occur at the exact consecutive "
         "position after the previous term. This verifies the full phrase."
+    )
+    st.caption(
+        "Positions are zero-based token offsets in the preprocessed document. "
+        "Both indexes use the same current sidebar preprocessing settings."
     )
 
     def rows_for(doc_ids, positions=None):
