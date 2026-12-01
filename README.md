@@ -63,9 +63,13 @@ parts/
   _template.py              Starter template for a new assignment part
   part_b_preprocessing_comparison.py  Part B: stemming vs lemmatization experiment
   part_c_phrase_queries.py             Part C: biword and positional phrase search
+  part_d_bst_btree.py                  Part D: BST vs B-Tree dictionary search (UI)
+  dict_trees.py                        Part D: BST and B-Tree implementations
 dataset/                    60 BBC sample articles in mixed file formats
 experiments/
   run_preprocessing_experiment.py      Preprocessing experiment script
+tests/
+  test_part_d.py                       Part D automated tests (unit + end-to-end)
 nltk_data/corpora/wordnet.zip           Offline WordNet data
 .streamlit/config.toml                  Streamlit theme
 requirements.txt                        Python dependencies
@@ -94,8 +98,8 @@ Changing a sidebar preprocessing option rebuilds the shared document tokens and 
 | A. Streamlit end-to-end workflow and core retrieval | Existing implementation | Main app: upload, Documents, Search, Preprocessing and Inverted index tabs |
 | B. Stemming vs lemmatization | Implemented and merged; run and verify experiment before final report | **Part B - Stemming vs Lemmatization** tab |
 | C. Biword and positional phrase queries | Implemented and merged; test with sample phrases and record screenshots | **Part C - Phrase Queries** tab |
-| D. BST vs B-Tree dictionary search | **Next task — not implemented yet** | Create a new plugin, e.g. `parts/part_d_tree_comparison.py` |
-| E. Tolerant retrieval | Pending | Implement after Part D; see next teammate hand-off below |
+| D. BST vs B-Tree dictionary search | Implemented; run the tests and record timings before the final report | **Part D - BST vs B-Tree** tab; tests: `python -m unittest tests.test_part_d -v` |
+| E. Tolerant retrieval | **Next task — not implemented yet** | See next teammate hand-off below |
 | G. Inference and discussion | Pending final report work | Record evidence and conclusions for every assignment part |
 
 ### Part B — Stemming vs Lemmatization
@@ -123,11 +127,40 @@ Open the **Part C - Phrase Queries** tab.
 
 For evidence, try a phrase that appears in the sample collection and another phrase that does not. If possible, also demonstrate a multiword query that produces a biword false positive. Record actual results and screenshots.
 
+### Part D — Dictionary Search using BST and B-Tree
+
+Open the **Part D - BST vs B-Tree** tab. The tree code is in `parts/dict_trees.py` (plain Python, no Streamlit); the tab is `parts/part_d_bst_btree.py`.
+
+- Both trees are built from the same unique vocabulary: the terms of the shared inverted index under the current sidebar settings. Each tree maps a term to its postings list.
+- **Insertion order** (alphabetical, random, or order of first appearance in the documents) and the **B-Tree minimum degree t** (each node holds t-1 to 2t-1 keys) are configurable.
+- Section 1 shows tree height, node count and build time. Section 2 looks up one term and shows comparisons, nodes visited and the search path. Section 3 is a prefix (wildcard) search, e.g. `elect*`.
+- Section 4 is the **query timing experiment** required by the assignment. For each query term it measures **search time** (finding the term in the tree) and **retrieval time** (turning the found postings into a ranked list of document names) for both trees. Each figure is the median of 5 rounds of repeated calls. Tree build time is excluded. A **Results match** column checks that both trees return the same postings.
+- Section 5 benchmarks every vocabulary term under every insertion order, and shows the effect of t.
+- Both inference boxes are generated from the measured numbers, so they change with the settings.
+
+What to expect: with **alphabetical** insertion the BST degenerates into a linked list (height = vocabulary size), and the B-Tree is far faster. With **random** insertion the BST is reasonably balanced and can be *faster* than the B-Tree in Python, even with more comparisons, because each B-Tree step also searches inside a node. Retrieval time is the same for both, since both trees point to the same postings list. Use the measured output from your own run in the report; do not copy or invent timing values.
+
+#### Testing Part D
+
+1. Automated tests (unit, real-dataset and headless end-to-end app tests):
+   ```
+   python -m unittest tests.test_part_d -v
+   ```
+   All 14 tests should report `ok`.
+2. Manual end-to-end check: run `streamlit run app.py`, choose **Use the sample dataset**, open the **Part D - BST vs B-Tree** tab, then:
+   - Section 1, alphabetical order: BST height equals the vocabulary size, and the B-Tree height is small (about 7 for t=3).
+   - Section 2: look up `election`. Both trees find it with the same documents, and the BST uses far more comparisons.
+   - Section 3: prefix `elect`. Both trees list the same matching terms.
+   - Section 4: every **Results match** value is True, missing terms (`zebra`, `xyzzy`) show Found = False with retrieval time 0, and the inference names the faster structure.
+   - Switch the insertion order to **Random shuffle** and watch the BST timings drop. Move the **t** slider and watch the B-Tree height and node visits change.
+   - Change a sidebar preprocessing option (e.g. stemming). The vocabulary size and query terms update, with no errors.
+3. For the report, record screenshots of sections 1, 4 and 5 for at least the alphabetical and random orders, and note the vocabulary size, t and repetitions shown in the caption under the timing table.
+
 ## What the next teammate should do
 
-**Continue with Part D. Do not rewrite or replace Part A, B or C.** The app already has a plugin architecture: adding a file named `parts/part_d_*.py` makes it appear as another tab. The shared context is passed to `render(ctx)`.
+**Continue with Part E. Do not rewrite or replace Part A, B, C or D.** The app already has a plugin architecture: adding a file named `parts/part_e_*.py` makes it appear as another tab. The shared context is passed to `render(ctx)`.
 
-### Part D — Dictionary Search using BST and B-Tree
+### Part D — Dictionary Search using BST and B-Tree (done, kept for reference)
 
 Assignment requirements:
 
@@ -153,7 +186,7 @@ Suggested implementation plan:
 
 Use `parts/_template.py` as the starting point. Check the existing `AppContext` in `parts/__init__.py` before using shared data. Do not edit `app.py` or `ir_core.py` unless there is a demonstrated need.
 
-### Part E — Tolerant Retrieval (after Part D)
+### Part E — Tolerant Retrieval (next task)
 
 The assignment permits one or more of these approaches:
 
