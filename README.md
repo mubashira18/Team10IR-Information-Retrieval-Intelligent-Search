@@ -65,11 +65,15 @@ parts/
   part_c_phrase_queries.py             Part C: biword and positional phrase search
   part_d_bst_btree.py                  Part D: BST vs B-Tree dictionary search (UI)
   dict_trees.py                        Part D: BST and B-Tree implementations
+  part_e_tolerant_retrieval.py         Part E: tolerant retrieval (UI)
+  tolerant_retrieval.py                Part E: k-gram index, wildcards, edit distance, Soundex
 dataset/                    60 BBC sample articles in mixed file formats
 experiments/
   run_preprocessing_experiment.py      Preprocessing experiment script
+  run_tolerant_experiment.py           Part E evaluation tables (Markdown, for the report)
 tests/
   test_part_d.py                       Part D automated tests (unit + end-to-end)
+  test_part_e.py                       Part E automated tests (unit + dataset + end-to-end)
 nltk_data/corpora/wordnet.zip           Offline WordNet data
 .streamlit/config.toml                  Streamlit theme
 requirements.txt                        Python dependencies
@@ -99,7 +103,7 @@ Changing a sidebar preprocessing option rebuilds the shared document tokens and 
 | B. Stemming vs lemmatization | Implemented and merged; run and verify experiment before final report | **Part B - Stemming vs Lemmatization** tab |
 | C. Biword and positional phrase queries | Implemented and merged; test with sample phrases and record screenshots | **Part C - Phrase Queries** tab |
 | D. BST vs B-Tree dictionary search | Implemented; run the tests and record timings before the final report | **Part D - BST vs B-Tree** tab; tests: `python -m unittest tests.test_part_d -v` |
-| E. Tolerant retrieval | **Next task — not implemented yet** | See next teammate hand-off below |
+| E. Tolerant retrieval | Implemented; run the evaluation and record screenshots before the final report | **Part E - Tolerant Retrieval** tab; tests: `python -m unittest tests.test_part_e -v` |
 | G. Inference and discussion | Pending final report work | Record evidence and conclusions for every assignment part |
 
 ### Part B — Stemming vs Lemmatization
@@ -156,9 +160,24 @@ What to expect: with **alphabetical** insertion the BST degenerates into a linke
    - Change a sidebar preprocessing option (e.g. stemming). The vocabulary size and query terms update, with no errors.
 3. For the report, record screenshots of sections 1, 4 and 5 for at least the alphabetical and random orders, and note the vocabulary size, t and repetitions shown in the caption under the timing table.
 
+### Part E — Tolerant Retrieval
+
+Open the **Part E - Tolerant Retrieval** tab. The algorithms are in `parts/tolerant_retrieval.py` (plain Python, no Streamlit); the tab is `parts/part_e_tolerant_retrieval.py`. Everything follows IIR chapter 3 / lecture L4.
+
+- **Which vocabulary.** The k-gram and Soundex indexes are built over the *surface* words of the collection: lowercased, with the sidebar's hyphen and stop-word settings, but **not stemmed or lemmatized**. Wildcards and corrections must return real words (with stemming on, `retrieval` is indexed as `retriev`, so `ret*val` could never match it). Each word found is then preprocessed with the sidebar settings and looked up in the shared inverted index, so the documents agree with the Search tab.
+- **Controls:** k (2, 3 or 4), Jaccard threshold, maximum edit distance, and whether a transposition counts as one edit (Damerau variant).
+- Section 1 **Tolerant search**: each query word is a wildcard (`*`), an exact word, or corrected (edit distance or Soundex). Expansions of a word are ORed, words are ANDed. The caption shows how many documents plain Boolean AND finds for the same query.
+- Section 2 **Wildcard**: the k-grams that are ANDed, their postings sizes, candidates, the **false positives removed by the post-filter**, matches and documents. Try `pr*s*nt` or `s*ate` (false positives) and `c*mp*r` (pieces shorter than k, so the whole vocabulary is scanned; switch to k=2).
+- Section 3 **Spelling correction**: query k-grams, every candidate with shared k-grams, Jaccard, edit distance, df and why it was kept or dropped, the Levenshtein matrix for a chosen candidate, and a brute-force comparison (edit distance to every term).
+- Section 4 **Soundex**: step-by-step codes for the IIR/lecture algorithm and American Soundex (they differ, e.g. *Skill* = S240 vs S400) and the vocabulary words sharing the code.
+- Section 5 **Evaluation**: click **Run evaluation**. 37 labelled queries (28 spelling/name, 9 wildcard) are run through k-gram + edit distance, brute-force edit distance and Soundex, with top-1 / top-5 accuracy, candidates and median time, plus a k × Jaccard-threshold sweep. The inference is generated from the measured numbers.
+- The same tables can be printed for the report with `python experiments/run_tolerant_experiment.py` (add `--transpositions` for the Damerau variant). The labelled queries are for the sample dataset; with other documents, queries whose intended word is missing are skipped and listed.
+
+What to expect with the defaults (k=3, Jaccard 0.3, max edit 2): k-gram filtering computes about 2 edit distances per query instead of ~4,700 and is a few hundred times faster than brute force, but misses some short words and transpositions that brute force finds; Soundex finds names typed by sound but fails when the first letter is wrong. Use the numbers from your own run in the report.
+
 ## What the next teammate should do
 
-**Continue with Part E. Do not rewrite or replace Part A, B, C or D.** The app already has a plugin architecture: adding a file named `parts/part_e_*.py` makes it appear as another tab. The shared context is passed to `render(ctx)`.
+**Parts A–E are implemented. Do not rewrite or replace them.** Remaining work: run every tab in the BITS Virtual Lab, take screenshots, and write the Part G inferences into the report (see the checklist below). The app has a plugin architecture: a file named `parts/part_<letter>_*.py` appears as another tab, and the shared context is passed to `render(ctx)`.
 
 ### Part D — Dictionary Search using BST and B-Tree (done, kept for reference)
 
@@ -185,18 +204,6 @@ Suggested implementation plan:
 - Avoid claiming that one tree is always faster based on a single query. The result depends on tree balancing, B-Tree order, data size and measurement noise.
 
 Use `parts/_template.py` as the starting point. Check the existing `AppContext` in `parts/__init__.py` before using shared data. Do not edit `app.py` or `ir_core.py` unless there is a demonstrated need.
-
-### Part E — Tolerant Retrieval (next task)
-
-The assignment permits one or more of these approaches:
-
-- Wildcard queries.
-- Spelling correction.
-- Edit-distance correction.
-- K-gram index.
-- Phonetic correction.
-
-Choose an approach that can be demonstrated clearly through the Streamlit front end. Show an imperfect query, the suggested/corrected or expanded terms, and the retrieved documents. Explain the method's behaviour and limitations. Coordinate with the team before adding another plugin so the implementation does not duplicate someone else's work.
 
 ### Final report and evidence checklist
 
