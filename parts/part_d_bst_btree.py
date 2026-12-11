@@ -329,14 +329,22 @@ def render(ctx):
     st.caption("Every vocabulary term is looked up (successful searches), plus the same "
                "number of terms that are not in the dictionary (unsuccessful searches), "
                "for each insertion order.")
-    rows = []
-    for label, o in ORDERS.items():
-        b_tree, bt_tree, _, _ = get_trees(ctx, o, t)
-        terms = sorted(ctx.index.postings)
-        misses = [w + "~" for w in terms]
-        for name, tree in (("BST", b_tree), (f"B-Tree (t={t})", bt_tree)):
-            rows.append({"Insertion order": label, "Structure": name,
-                         "Height": tree.height(), **benchmark(tree, terms, misses)})
+    # This scans the whole vocabulary for 6 trees, which takes seconds. Keep the
+    # result for this index and t, so typing in any other tab does not redo it.
+    bench_key = (n, t, ctx.opts, tuple(sorted(ctx.index.doc_len.items())))
+    if st.session_state.get("pd_bench_key") != bench_key:
+        with st.spinner("Benchmarking every term..."):
+            rows = []
+            for label, o in ORDERS.items():
+                b_tree, bt_tree, _, _ = get_trees(ctx, o, t)
+                terms = sorted(ctx.index.postings)
+                misses = [w + "~" for w in terms]
+                for name, tree in (("BST", b_tree), (f"B-Tree (t={t})", bt_tree)):
+                    rows.append({"Insertion order": label, "Structure": name,
+                                 "Height": tree.height(), **benchmark(tree, terms, misses)})
+            st.session_state["pd_bench"] = rows
+            st.session_state["pd_bench_key"] = bench_key
+    rows = st.session_state["pd_bench"]
     bench = pd.DataFrame(rows)
     st.dataframe(bench.style.format(precision=1), hide_index=True)
     chart = bench.pivot(index="Insertion order", columns="Structure",
@@ -344,14 +352,19 @@ def render(ctx):
     st.bar_chart(chart, stack=False, y_label="Avg comparisons per successful lookup")
 
     with st.expander("Effect of the B-Tree degree t (random insertion order)"):
-        deg_rows = []
-        for tt in (2, 3, 5, 10, 20, 32):
-            _, bt_tree, _, _ = get_trees(ctx, "random", tt)
-            r = benchmark(bt_tree, sorted(ctx.index.postings), [])
-            deg_rows.append({"t": tt, "Height": bt_tree.height(),
-                             "Nodes": bt_tree.node_count(),
-                             "Avg nodes visited": r["Avg nodes visited"],
-                             "Avg comparisons": r["Avg comparisons (hit)"]})
+        deg_key = bench_key[0:1] + bench_key[2:]   # does not depend on the t slider
+        if st.session_state.get("pd_deg_key") != deg_key:
+            deg_rows = []
+            for tt in (2, 3, 5, 10, 20, 32):
+                _, bt_tree, _, _ = get_trees(ctx, "random", tt)
+                r = benchmark(bt_tree, sorted(ctx.index.postings), [])
+                deg_rows.append({"t": tt, "Height": bt_tree.height(),
+                                 "Nodes": bt_tree.node_count(),
+                                 "Avg nodes visited": r["Avg nodes visited"],
+                                 "Avg comparisons": r["Avg comparisons (hit)"]})
+            st.session_state["pd_deg"] = deg_rows
+            st.session_state["pd_deg_key"] = deg_key
+        deg_rows = st.session_state["pd_deg"]
         st.dataframe(pd.DataFrame(deg_rows).style.format(precision=1), hide_index=True)
         st.caption("Larger t → fewer, wider nodes → fewer node visits (disk reads), while "
                    "the total number of key comparisons stays close to log₂ n.")
